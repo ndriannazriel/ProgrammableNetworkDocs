@@ -1,0 +1,10 @@
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on h2-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+14:24:58.439724 IP6 fd00:2299::1.33735 > fd00:2299::2.4789: VXLAN, flags [I] (0x08), vni 106
+IP 10.99.106.1 > 10.99.106.2: ICMP echo request, id 263, seq 1, length 64
+14:24:58.439791 IP6 fd00:2299::2.33735 > fd00:2299::1.4789: VXLAN, flags [I] (0x08), vni 106
+IP 10.99.106.2 > 10.99.106.1: ICMP echo reply, id 263, seq 1, length 64
+
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel

@@ -1,0 +1,248 @@
+For running in gitbash
+MSYS_NO_PATHCONV=1 docker run -it --rm --privileged -v "$(pwd -W):/lab" -w /lab firdaussahran/netlab-mininet:1.0
+
+<===PART 1===>
+mininet> dump
+<Host h1: h1-eth0:10.99.0.1 pid=25> 
+<Host h2: h2-eth0:10.99.0.2 pid=27> 
+<LinuxBridge s1: lo:127.0.0.1,s1-eth1:None,s1-eth2:None pid=33> 
+mininet> sh lsns -t net -o NS,PID,COMMAND
+        NS PID COMMAND
+4026532392   1 bash
+4026532463  25 bash --norc --noediting -is mininet:h1
+4026532532  27 bash --norc --noediting -is mininet:h2
+mininet> h1 ip -br link
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+h1-eth0@if3      UP             00:00:00:00:00:01 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+mininet> sh ip -br link
+lo               UNKNOWN        00:00:00:00:00:00 <LOOPBACK,UP,LOWER_UP> 
+eth0@if5         UP             da:ab:b1:6b:1c:8b <BROADCAST,MULTICAST,UP,LOWER_UP> 
+s1-eth1@if2      UP             02:23:b9:d9:77:1b <BROADCAST,MULTICAST,UP,LOWER_UP> 
+s1-eth2@if2      UP             8a:27:0e:9c:a5:88 <BROADCAST,MULTICAST,UP,LOWER_UP> 
+s1               UP             02:23:b9:d9:77:1b <BROADCAST,MULTICAST,UP,LOWER_UP>
+
+<===PART 3===>
+mininet> sh ls -l /tmp/h2.txt
+-rw-r--r-- 1 root root 231 Nov 14 13:45 /tmp/h2.txt
+mininet> h2 timeout 4 tcpdump -ni h2-eth0 udp port 4789 > /tmp/h2.txt 2>&1 &
+mininet> h1 ping -c 1 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 56(84) bytes of data.
+64 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.100 ms
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.100/0.100/0.100/0.000 ms
+mininet> sh sleep 4; cat /tmp/h2.txt
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on h2-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+13:48:07.335811 IP 10.99.0.1.43875 > 10.99.0.2.4789: VXLAN, flags [I] (0x08), vni 100 //This is the outer(underlay) packet. This is all switch s1 sees
+IP 10.99.100.1 > 10.99.100.2: ICMP echo request, id 214, seq 1, length 64 //This is the inner(overlay) packet. The actual ping 10.99.100.1 → 10.99.100.2, carried inside the UDP packet.
+13:48:07.335832 IP 10.99.0.2.43875 > 10.99.0.1.4789: VXLAN, flags [I] (0x08), vni 100
+IP 10.99.100.2 > 10.99.100.1: ICMP echo reply, id 214, seq 1, length 64
+
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+
+<===Info2===>
+┌────────────┬──────────┬─────────────────────────────────────────────┐
+│ Outer Eth  │ Outer IP │ UDP hdr │ VXLAN hdr │ Inner Eth │ Inner IP │ ICMP (ping) │
+│   14 B     │   20 B   │   8 B   │    8 B    │   14 B    │   20 B   │  8 B + data │
+└────────────┴──────────┴─────────────────────────────────────────────┘
+                         └──────────── UDP datagram ───────────────┘
+                                   └────── UDP payload ────────────┘
+              └──────────────────── IP packet ─────────────────────┘
+└──────────────────────── Ethernet frame (on the wire) ────────────┘
+
+<===PART 4===>
+mininet> h1 ping -M do -c 1 -s 1422 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1422(1450) bytes of data.
+1430 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.099 ms
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.099/0.099/0.099/0.000 ms
+mininet> h1 ping -M do -c 1 -s 1423 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1423(1451) bytes of data.
+ping: local error: message too long, mtu=1450
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 0 received, +1 errors, 100% packet loss, time 0ms
+
+<===Part 4:Throughput===>
+mininet> h2 iperf3 -s -D
+mininet> h1 iperf3 -c 10.99.0.2 -t 5
+Connecting to host 10.99.0.2, port 5201
+[  5] local 10.99.0.1 port 37182 connected to 10.99.0.2 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  8.50 GBytes  73.0 Gbits/sec    0   2.53 MBytes       
+[  5]   1.00-2.00   sec  8.59 GBytes  73.8 Gbits/sec    0   3.58 MBytes       
+[  5]   2.00-3.00   sec  8.55 GBytes  73.4 Gbits/sec    0   3.95 MBytes       
+[  5]   3.00-4.00   sec  8.43 GBytes  72.5 Gbits/sec    0   3.95 MBytes       
+[  5]   4.00-5.00   sec  8.45 GBytes  72.4 Gbits/sec   47   3.95 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  42.6 GBytes  73.1 Gbits/sec   47             sender
+[  5]   0.00-5.00   sec  42.6 GBytes  73.1 Gbits/sec                  receiver
+
+iperf Done.
+mininet> h1 iperf3 -c 10.99.100.2 -t 5
+Connecting to host 10.99.100.2, port 5201
+[  5] local 10.99.100.1 port 34958 connected to 10.99.100.2 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  5.21 GBytes  44.7 Gbits/sec    0   2.61 MBytes       
+[  5]   1.00-2.00   sec  5.16 GBytes  44.4 Gbits/sec  1290   2.88 MBytes       
+[  5]   2.00-3.00   sec  5.07 GBytes  43.6 Gbits/sec  520   2.89 MBytes       
+[  5]   3.00-4.00   sec  5.35 GBytes  45.9 Gbits/sec  233   2.89 MBytes       
+[  5]   4.00-5.00   sec  5.20 GBytes  44.6 Gbits/sec    2   2.89 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  26.1 GBytes  44.8 Gbits/sec  2045             sender
+[  5]   0.00-5.00   sec  26.1 GBytes  44.8 Gbits/sec                  receiver
+
+iperf Done.
+
+Why is using the overlay address slower?
+1)Work per packet: each packet is wrapped on h1 and unwrapped on h2.
+2)Less payload: each packet carries 50 fewer bytes of real data (1450 instead of 1500).
+
+<===Part 5: Changes only the underlay===>
+mininet> h1 ip link show vxlan106
+4: vxlan106: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1430 qdisc noqueue state UNKNOWN mode DEFAULT group default qlen 1000
+    link/ether 0a:e0:f4:84:51:66 brd ff:ff:ff:ff:ff:ff
+mininet> h1 ping -M do -c 1 -s 1402 10.99.106.2
+PING 10.99.106.2 (10.99.106.2) 1402(1430) bytes of data.
+1410 bytes from 10.99.106.2: icmp_seq=1 ttl=64 time=0.119 ms
+
+--- 10.99.106.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.119/0.119/0.119/0.000 ms
+mininet> h1 ping -M do -c 1 -s 1403 10.99.106.2
+PING 10.99.106.2 (10.99.106.2) 1403(1431) bytes of data.
+ping: local error: message too long, mtu=1430
+
+--- 10.99.106.2 ping statistics ---
+1 packets transmitted, 0 received, +1 errors, 100% packet loss, time 0ms
+
+mininet> h2 timeout 8 tcpdump -ni h2-eth0 udp port 4789 > /tmp/h2v6.txt 2>&1 &
+mininet> h1 ping -c 1 10.99.106.2
+PING 10.99.106.2 (10.99.106.2) 56(84) bytes of data.
+64 bytes from 10.99.106.2: icmp_seq=1 ttl=64 time=0.143 ms
+
+--- 10.99.106.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.143/0.143/0.143/0.000 ms
+mininet> sh sleep 8; cat /tmp/h2v6.txt
+tcpdump: verbose output suppressed, use -v[v]... for full protocol decode
+listening on h2-eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes
+14:24:58.439724 IP6 fd00:2299::1.33735 > fd00:2299::2.4789: VXLAN, flags [I] (0x08), vni 106
+IP 10.99.106.1 > 10.99.106.2: ICMP echo request, id 263, seq 1, length 64
+14:24:58.439791 IP6 fd00:2299::2.33735 > fd00:2299::1.4789: VXLAN, flags [I] (0x08), vni 106
+IP 10.99.106.2 > 10.99.106.1: ICMP echo reply, id 263, seq 1, length 64
+
+2 packets captured
+2 packets received by filter
+0 packets dropped by kernel
+
+<===Part 6===>
+mininet> h2 ip link set h2-eth0 mtu 1400
+mininet> h1 ping -c 2 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 56(84) bytes of data.
+64 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.129 ms
+64 bytes from 10.99.100.2: icmp_seq=2 ttl=64 time=0.073 ms
+
+--- 10.99.100.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1019ms
+rtt min/avg/max/mdev = 0.073/0.101/0.129/0.028 ms
+mininet> h1 ping -c 2 -s 1400 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1400(1428) bytes of data.
+
+--- 10.99.100.2 ping statistics ---
+2 packets transmitted, 0 received, 100% packet loss, time 1005ms
+
+mininet> h1 iperf3 -c 10.99.100.2 -t 5
+Connecting to host 10.99.100.2, port 5201
+[  5] local 10.99.100.1 port 35942 connected to 10.99.100.2 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  3.12 MBytes  26.2 Mbits/sec   46   1.37 KBytes       
+[  5]   1.00-2.00   sec  0.00 Bytes  0.00 bits/sec    1   1.37 KBytes       
+[  5]   2.00-3.00   sec  0.00 Bytes  0.00 bits/sec    0   1.37 KBytes       
+[  5]   3.00-4.00   sec  0.00 Bytes  0.00 bits/sec    1   1.37 KBytes       
+[  5]   4.00-5.00   sec  0.00 Bytes  0.00 bits/sec    0   1.37 KBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  3.12 MBytes  5.24 Mbits/sec   48             sender
+[  5]   0.00-5.00   sec   384 KBytes   629 Kbits/sec                  receiver
+
+iperf Done.
+
+<===Finding the size limit===>
+mininet> h1 ping -M do -c 1 -W 1 -s 1300 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1300(1328) bytes of data.
+1308 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.088 ms
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.088/0.088/0.088/0.000 ms
+mininet> h1 ping -M do -c 1 -W 1 -s 1330 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1330(1358) bytes of data.
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+mininet> h1 ping -M do -c 1 -W 1 -s 1326 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1326(1354) bytes of data.
+1334 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.541 ms
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 1 received, 0% packet loss, time 0ms
+rtt min/avg/max/mdev = 0.541/0.541/0.541/0.000 ms
+mininet> h1 ping -M do -c 1 -W 1 -s 1327 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1327(1355) bytes of data.
+
+--- 10.99.100.2 ping statistics ---
+1 packets transmitted, 0 received, 100% packet loss, time 0ms
+
+1326 + 28 (inner IP + ICMP) + 50 (VXLAN) = 1404, which is h2’s MTU of 1400 plus the 4 extra bytes Linux accepts on incoming frames (room for a VLAN tag).
+
+<===Find where the packets die===>
+mininet> sh cat /sys/class/net/s1-eth2/statistics/tx_dropped
+59
+mininet> h2 cat /sys/class/net/h2-eth0/statistics/rx_dropped
+59
+mininet> h1 ping -c 3 -s 1400 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1400(1428) bytes of data.
+
+--- 10.99.100.2 ping statistics ---
+3 packets transmitted, 0 received, 100% packet loss, time 2035ms
+
+mininet> sh cat /sys/class/net/s1-eth2/statistics/tx_dropped
+62
+mininet> h2 cat /sys/class/net/h2-eth0/statistics/rx_dropped
+62
+
+<===Fixing it===>
+mininet> h2 ip link set h2-eth0 mtu 1500
+mininet> h1 ping -c 2 -s 1400 10.99.100.2
+PING 10.99.100.2 (10.99.100.2) 1400(1428) bytes of data.
+1408 bytes from 10.99.100.2: icmp_seq=1 ttl=64 time=0.144 ms
+1408 bytes from 10.99.100.2: icmp_seq=2 ttl=64 time=0.081 ms
+
+--- 10.99.100.2 ping statistics ---
+2 packets transmitted, 2 received, 0% packet loss, time 1032ms
+rtt min/avg/max/mdev = 0.081/0.112/0.144/0.031 ms
+mininet> h1 iperf3 -c 10.99.100.2 -t 5
+Connecting to host 10.99.100.2, port 5201
+[  5] local 10.99.100.1 port 44732 connected to 10.99.100.2 port 5201
+[ ID] Interval           Transfer     Bitrate         Retr  Cwnd
+[  5]   0.00-1.00   sec  7.03 GBytes  60.4 Gbits/sec    0   1.96 MBytes       
+[  5]   1.00-2.00   sec  7.04 GBytes  60.4 Gbits/sec    0   2.64 MBytes       
+[  5]   2.00-3.00   sec  7.17 GBytes  61.6 Gbits/sec    0   2.78 MBytes       
+[  5]   3.00-4.00   sec  7.24 GBytes  62.2 Gbits/sec    0   3.80 MBytes       
+[  5]   4.00-5.00   sec  6.75 GBytes  57.9 Gbits/sec    2   3.80 MBytes       
+- - - - - - - - - - - - - - - - - - - - - - - - -
+[ ID] Interval           Transfer     Bitrate         Retr
+[  5]   0.00-5.00   sec  35.4 GBytes  60.7 Gbits/sec    2             sender
+[  5]   0.00-5.00   sec  35.4 GBytes  60.7 Gbits/sec                  receiver
+
+iperf Done.
