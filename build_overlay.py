@@ -201,7 +201,34 @@ def tenant_commands(spec, hv, tenant):
     hypervisor's underlay IP; vm_ports(spec, hv) tells you which port each VM is plugged into.
     """
     cmds = []
-    # TODO: your code here
+    p = plan(spec)
+    vni = int(tenant["vni"])
+    br, vx = f"br{vni}", f"vxlan{vni}"
+    local = p["hypervisors"][hv]
+
+    # 1. The tenant's bridge: this hypervisor's switch for this tenant only (lab Part 2's br0).
+    cmds.append(f"ip link add {br} type bridge")
+    cmds.append(f"ip link set {br} up")
+
+    # 2. The VTEP: a VXLAN device with no fixed remote (lab Part 3, minus 'remote').
+    cmds.append(f"ip link add {vx} type vxlan id {vni} local {local} dstport 4789 dev {hv}-eth0")
+
+    # 3. The VXLAN device in the bridge, up.
+    cmds.append(f"ip link set {vx} master {br}")
+    cmds.append(f"ip link set {vx} up")
+
+    # 4. This tenant's VM ports on this hypervisor in the bridge, up.
+    mine = {vm for vm, _ in tenant["vms"]}
+    for vm, port in vm_ports(spec, hv).items():
+        if vm in mine:
+            cmds.append(f"ip link set {port} master {br}")
+            cmds.append(f"ip link set {port} up")
+
+    # 5. Head-end replication: one flood entry per OTHER hypervisor that hosts this tenant.
+    hosts = {where for _, where in tenant["vms"]}
+    for other in spec["hypervisors"]:
+        if other != hv and other in hosts:
+            cmds.append(f"bridge fdb append 00:00:00:00:00:00 dev {vx} dst {p['hypervisors'][other]}")
     return cmds
 
 
