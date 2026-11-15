@@ -177,7 +177,16 @@ def check_mtu(spec):
     before anything is built.
     """
     problems = []
-    # TODO: your code here
+    umtu = int(spec["underlay"]["mtu"])
+    for t in spec["tenants"]:
+        mtu = int(t["mtu"])
+        needed = mtu + VXLAN_OVERHEAD          # the tenant's largest packet, once encapsulated
+        if needed > umtu:
+            problems.append(
+                f"tenant {t['name']} (VNI {t['vni']}): MTU {mtu} + {VXLAN_OVERHEAD} bytes of VXLAN = {needed}, "
+                f"but the underlay carries only {umtu}: {needed - umtu} bytes too big "
+                f"(lower the tenant MTU to {umtu - VXLAN_OVERHEAD}, or raise the underlay MTU to {needed})"
+            )
     return problems
 
 
