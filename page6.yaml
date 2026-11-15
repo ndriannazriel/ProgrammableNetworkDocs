@@ -2,21 +2,44 @@
 # A few sentences each, in your own words, about YOUR overlay and YOUR evidence.
 # Leave a blank line between paragraphs. Don't put your name or your full student ID in this file.
 
-repository: https://github.com/YOUR-USERNAME/YOUR-REPOSITORY
+repository: https://github.com/ndriannazriel/ProgrammableNetworkDocs
 
 answers:
   design:
     question: "Describe your design: hypervisors, tenants, VNIs and addresses. Which tenants overlap, and why did you place each VM where you did?"
-    answer: ""
+    answer: |
+      My design essentially is the same as the initial design. My data centre has three hypervisors, hv1, hv2 and hv3, at 10.99.0.1, .2 and .3 on the underlay 10.99.0.0/24. I have two tenants, each one with its own VNI:sales (VNI 300) with sales1, sales2 and sales3, and dev (VNI 400) with dev1 and dev2.
+
+      Both tenants use the same network, 10.99.60.0/24, on purpose. VMs are numbered from .10, so sales1 and dev1 are both 10.99.60.10, and sales2 and dev2 are both 10.99.60.11. Only the VNI keeps them apart. You can see it in the MACs: sales VMs are 02:00:01:2c:00:XX (0x12c = 300) and dev VMs are 02:00:01:90:00:XX (0x190 = 400).
+
+      I put one sales VM on every hypervisor, so sales spans all three and I can watch a broadcast being flooded to more than one VTEP. dev sits only on hv2 and hv3, so hv1 hosts a single tenant while hv2 and hv3 each host both. That means hv2 and hv3 run two bridges and two VXLAN devices side by side, and the two VMs that share 10.99.60.11 (sales2 and dev2) are on different hypervisors. It also gives the tenants different flood lists: sales floods to two other hypervisors, dev to only one.
   isolation:
     question: "Two of your VMs have the same IP address. Using your evidence, explain how a ping reaches the right one — and what would have to go wrong for one tenant to see another's traffic."
-    answer: ""
+    answer: |
+      sales2 and dev2 are both 10.99.60.11. When sales1 pinged that address, all 3 pings were answered, and sales1's neighbour table recorded 02:00:01:2c:00:0b, sales2's MAC (VNI 300). A capture on dev2 during the same pings caught 0 packets. When dev1 pinged the same address, it got replies and recorded 02:00:01:90:00:0b, dev2's MAC (VNI 400). The same address reached a different VM depending on which tenant asked.
+
+      The right VM answers because the IP address is never used to choose between tenants. sales1's port is only in br300, so its frames can only enter vxlan300 and leave with VNI 300. On the receiving hypervisor, a VNI 300 packet is handed only to vxlan300 and br300, where dev2's port isn't connected. Even sales1's ARP broadcast in my flood evidence was tagged vni 300, so it could never reach a dev VM.
+
+      For one tenant to see another's traffic, the separation by VNI would have to break. For example: two tenants given the same VNI; a VM's port added to the wrong tenant's bridge (a bug in tenant_commands()); or the bridges of two tenants joined together. VXLAN also isn't encrypted or authenticated, so anyone on the underlay could read the inner frames or inject packets with another tenant's VNI. The underlay itself has to be trusted.
   flood_learn:
     question: "Using your evidence, explain what was flooded, to which hypervisors, and what each VTEP learned. With 50 hypervisors in one VNI, how many copies would one broadcast need — and how would EVPN change that?"
-    answer: ""
+    answer: |
+      Before any traffic, hv1's vxlan300 table held only my flood list: 00:00:00:00:00:00 entries for dst 10.99.0.2 and dst 10.99.0.3. When sales1 pinged sales2, it first broadcast an ARP request ("who-has 10.99.60.11 tell 10.99.60.10"). hv1 didn't know where that address was, so it sent one copy to every hypervisor on the list. hv3 captured exactly one packet, 10.99.0.1 to 10.99.0.3 port 4789, vni 300, carrying that ARP, even though the ping was between hv1 and hv2. After sales2 replied, the pings went straight to hv2, so hv3 saw nothing more.
+
+      Afterwards, hv1 had learned 02:00:01:2c:00:0b (sales2) at dst 10.99.0.2, and hv3 had learned 02:00:01:2c:00:0a (sales1) at dst 10.99.0.1, just from the flooded ARP. Neither learned entry is marked permanent, because both were learned from traffic.
+
+      This is head-end replication: the sending VTEP makes one copy per other hypervisor in the VNI. With 50 hypervisors, one broadcast needs 49 copies, all sent from one hypervisor's link. With EVPN, each VTEP advertises its own VMs' MAC and IP addresses in BGP, so every VTEP already knows MAC → VTEP before any traffic flows. Unknown unicasts aren't flooded, and a VTEP can answer ARP itself, so most of those 49 copies disappear. Only real broadcasts and multicasts still need replicating.
   mtu:
     question: "Compare your two MTU fixes using your measurements. Which would you choose for a data centre, what does each cost, and who has to change what?"
-    answer: ""
+    answer: |
+      Without a fix (tenant MTU 1500 on a 1500-byte underlay), small pings worked but a 1500-byte ping got 0 of 2 replies and iperf3 moved 0 bytes. The largest ping that worked was -s 1422 (a 1450-byte packet), because vxlan300 gets MTU 1500 - 50 = 1450. The VMs' own MTU was still 1500, so they got no error: bigger packets were dropped silently inside the hypervisor. check_mtu() refuses this design before anything is built.
+
+      Fix A (tenant MTU 1450, underlay 1500): -s 1422 worked, and -s 1423 failed straight away on sales1 with "message too long, mtu=1450". iperf3 reached 6.27 Gbits/sec with 8 retransmissions. Fix B (underlay 9000, tenant 1500): -s 1472 worked, -s 1473 gave "message too long, mtu=1500", and iperf3 reached 6.47 Gbits/sec with 0 retransmissions. Both fixes turn a silent black hole into a clear local error, so TCP sizes its segments correctly.
+
+      I would choose fix B, and it is what my overlay.yaml uses. Tenants keep the normal 1500 MTU and never need to know there is a tunnel, and each packet carries 50 more bytes of data, which shows in the slightly higher throughput. The cost falls on the network team: every underlay switch port and hypervisor NIC must support jumbo frames, and one device left at 1500 brings the black hole back. Fix A needs no network changes, but every tenant VM has to be configured with MTU 1450 and loses 50 bytes per packet. In a cloud where tenants run their own VMs, that is hard to enforce. A data centre controls its own underlay, so B is the better place to pay.
   p4:
     question: "If your hypervisors' VTEPs were P4 switches running the lecture's vtep.p4, what would have to fill the vtep_encap table, and how? What would replace flood-and-learn?"
-    answer: ""
+    answer: |
+      vtep.p4 only declares vtep_encap. Its key is the ingress port and the destination MAC, and its encap action takes the VNI, my_vtep and remote_vtep. Nothing in the data plane fills it, and the default action is drop, so with an empty table every tenant frame would be dropped rather than flooded. The control plane has to write the entries at run time, the way I added table entries with P4Runtime in Week 5. On hv1, for example, it would need an entry "sales1's port + sales2's MAC 02:00:01:2c:00:0b → encap(vni 300, my_vtep 10.99.0.1, remote_vtep 10.99.0.2)". vtep_decap needs matching entries: VNI + inner MAC → the local VM's port.
+
+      In my design a controller could compute every entry from overlay.yaml, because plan() already knows each VM's MAC, VNI and hypervisor. That would replace learning from traffic with entries written in advance, the SDN approach from Week 4. In a real data centre where VMs come and go, EVPN replaces flood-and-learn: each VTEP's control plane advertises its local VMs' MAC and IP addresses in BGP, and turns the routes it receives into vtep_encap entries. Broadcasts such as ARP would still need replication to the other VTEPs in the VNI (for example with the switch's multicast groups), or the control plane answers them itself.
