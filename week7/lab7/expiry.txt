@@ -1,0 +1,24 @@
+logged in as netops
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+401: token expired, logging in again
+logged in as netops
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+401: token expired, logging in again
+logged in as netops
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+429: waiting 1s
+299 devices read (the API says 299), in 46 requests; saved devices.json
+  johor: 74
+  kl-hq: 75
+  penang: 75
+  pj-dc: 75

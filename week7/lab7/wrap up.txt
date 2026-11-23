@@ -1,0 +1,40 @@
+1)What does docker network inspect apilab show, and how is it built from Week 6's building blocks?
+It shows a bridge network with subnet 172.18.0.0/16 and gateway 172.18.0.1, and two containers on it, each with its own IP and MAC: api at 172.18.0.2 and client at 172.18.0.3.
+
+Similar to Week6
+-Each container is a process in its own network namespace, like a Mininet host.
+-Each container is plugged in with a veth pair, like a cable.
+-apilab itself is a Linux bridge, like a switch.
+
+2)For each status code in Step 2, what should a client do next — and which of them should it never retry?
+402: Check the id and dont retry
+405: Wrong method for this URL so use a method from the Allow header and dont retry
+400: Fix the JSON and then retry the send
+422: Valid json but fix the data and retry
+409: A VLAN already exists so use PUT to replace. Dont retry with POST again
+403: Use an account with write access. Dont retry
+429: Too many requests so wait the seconds in retry after then retry
+
+Never retry the same request unchanged: 404, 405, 400, 422, 409 and 403. These mean the request itself is wrong, so it will fail the same way again. Only 429 (and 503) are worth retrying as-is, after waiting.
+
+3)Why did retry_naive.py create duplicates, and how exactly does your fix prevent them? Why must the Idempotency-Key be chosen once, before the first attempt?
+This is because the reply was lost on the way back despite the server actually adding the ACL entry.
+The script saw no response and assumed it had failed and sent the POST again.
+POST is not idempotent so a duplicate entry was added. 
+
+The fix was to send an Idempotency-Key header where every retry carries the same key. The server saves the key
+and if it sees the key which it has already handled, it returns the saved first result.
+
+If each retry made a new key, the server would treat every retry as a new change, and the duplicates would come back.
+If KEY = uuid4() were inside the loop, every retry would get a new key. The server would think each one was a brand-new ACL entry, and you'd get duplicates again.
+
+4)How many requests did inventory.py send to read your devices, and why more than the number of pages?
+Step 5:42 requests for 299 devices. At 10 per page that's 30 pages. The extra 12 were retries: 9 after a 503 (server temporarily unavailable) and 3 after a 429 (rate limit).
+
+Step 6: 46 requests (30 pages + 14 retries after 429 + 2 after 401 when the 5-second token expired). Every retry is a real request, so the total is always pages + retries.
+
+5)What did you find in the OpenAPI document that you'd never have guessed?
+-There is a query for site available.
+-The largest limit is 50 and not 100.
+-/api/v1/acl/entries/{id} allows only GET and DELETE, so an ACL entry can't be edited, only deleted and added again.
+
