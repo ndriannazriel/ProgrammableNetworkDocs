@@ -1,0 +1,21 @@
+$ python3 sync.py intent.yaml --dry-run
+  (logged in as netops)
+Plan (12 changes):
+  rename VLAN  10  staff
+  create VLAN  30  guests
+  create VLAN  40  voip
+  create VLAN  50  cctv
+  create VLAN  60  printers
+  create VLAN  100  mgmt
+  delete VLAN  99  old-guest
+  add ACL        ('deny', '10.99.30.0/24', '10.99.20.0/24', 'tcp', 22, 'guests-no-ssh')
+  add ACL        ('permit', '10.99.10.0/24', '10.99.20.0/24', 'tcp', 443, 'staff-to-servers-https')
+  add ACL        ('permit', '10.99.40.0/24', '10.99.20.0/24', 'udp', 5060, 'voip-to-sip-server')
+  add ACL        ('deny', '10.99.50.0/24', '10.99.10.0/24', 'any', None, 'cctv-isolated-from-staff')
+  add ACL        ('permit', '10.99.100.0/24', '10.99.0.0/16', 'tcp', 22, 'mgmt-ssh-everywhere')
+
+$ curl -s http://api:8000/api/v1/lab/audit
+{
+  "writes": 0,
+  "items": []
+}

@@ -1,0 +1,9 @@
+What does safe to retry mean?
+-Idempotent = Effect the same after 2 or more times
+It means basically that no change is visible after the same change is reapplied
+GET
+DELETE
+PUT
+POST (with idempotency key)
+
+

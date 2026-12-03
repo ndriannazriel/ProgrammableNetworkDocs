@@ -1,0 +1,137 @@
+$ docker run ... labapi.py --id 2299 --token-ttl 3 --rate 2
+
+$ python3 sync.py intent.yaml
+  (logged in as netops)
+Plan (12 changes):
+  rename VLAN  10  staff
+  create VLAN  30  guests
+  create VLAN  40  voip
+  create VLAN  50  cctv
+  create VLAN  60  printers
+  create VLAN  100  mgmt
+  delete VLAN  99  old-guest
+  add ACL        ('deny', '10.99.30.0/24', '10.99.20.0/24', 'tcp', 22, 'guests-no-ssh')
+  add ACL        ('permit', '10.99.10.0/24', '10.99.20.0/24', 'tcp', 443, 'staff-to-servers-https')
+  add ACL        ('permit', '10.99.40.0/24', '10.99.20.0/24', 'udp', 5060, 'voip-to-sip-server')
+  add ACL        ('deny', '10.99.50.0/24', '10.99.10.0/24', 'any', None, 'cctv-isolated-from-staff')
+  add ACL        ('permit', '10.99.100.0/24', '10.99.0.0/16', 'tcp', 22, 'mgmt-ssh-everywhere')
+  done: rename VLAN 10
+  done: create VLAN 30
+  done: create VLAN 40
+  done: create VLAN 50
+  401: token expired, logging in again
+  (logged in as netops)
+  done: create VLAN 60
+  done: create VLAN 100
+  done: delete VLAN 99
+  done: add ACL 
+  done: add ACL 
+  done: add ACL 
+  401: token expired, logging in again
+  (logged in as netops)
+  done: add ACL 
+  done: add ACL 
+OK: the API matches the intent (8 VLANs, 5 ACL entries, 25 requests).
+
+$ curl -s http://api:8000/api/v1/lab/audit
+{
+  "writes": 12,
+  "items": [
+    {
+      "seq": 1,
+      "time": "08:43:37",
+      "method": "PUT",
+      "path": "/api/v1/vlans/10",
+      "status": 200,
+      "change": "set VLAN 10 staff"
+    },
+    {
+      "seq": 2,
+      "time": "08:43:37",
+      "method": "PUT",
+      "path": "/api/v1/vlans/30",
+      "status": 201,
+      "change": "created VLAN 30 guests"
+    },
+    {
+      "seq": 3,
+      "time": "08:43:38",
+      "method": "PUT",
+      "path": "/api/v1/vlans/40",
+      "status": 201,
+      "change": "created VLAN 40 voip"
+    },
+    {
+      "seq": 4,
+      "time": "08:43:38",
+      "method": "PUT",
+      "path": "/api/v1/vlans/50",
+      "status": 201,
+      "change": "created VLAN 50 cctv"
+    },
+    {
+      "seq": 5,
+      "time": "08:43:39",
+      "method": "PUT",
+      "path": "/api/v1/vlans/60",
+      "status": 201,
+      "change": "created VLAN 60 printers"
+    },
+    {
+      "seq": 6,
+      "time": "08:43:39",
+      "method": "PUT",
+      "path": "/api/v1/vlans/100",
+      "status": 201,
+      "change": "created VLAN 100 mgmt"
+    },
+    {
+      "seq": 7,
+      "time": "08:43:40",
+      "method": "DELETE",
+      "path": "/api/v1/vlans/99",
+      "status": 204,
+      "change": "deleted VLAN 99"
+    },
+    {
+      "seq": 8,
+      "time": "08:43:40",
+      "method": "POST",
+      "path": "/api/v1/acl/entries",
+      "status": 201,
+      "change": "added ACL entry 1: deny 10.99.30.0/24 \u2192 10.99.20.0/24 tcp/22"
+    },
+    {
+      "seq": 9,
+      "time": "08:43:41",
+      "method": "POST",
+      "path": "/api/v1/acl/entries",
+      "status": 201,
+      "change": "added ACL entry 2: permit 10.99.10.0/24 \u2192 10.99.20.0/24 tcp/443"
+    },
+    {
+      "seq": 10,
+      "time": "08:43:41",
+      "method": "POST",
+      "path": "/api/v1/acl/entries",
+      "status": 201,
+      "change": "added ACL entry 3: permit 10.99.40.0/24 \u2192 10.99.20.0/24 udp/5060"
+    },
+    {
+      "seq": 11,
+      "time": "08:43:42",
+      "method": "POST",
+      "path": "/api/v1/acl/entries",
+      "status": 201,
+      "change": "added ACL entry 4: deny 10.99.50.0/24 \u2192 10.99.10.0/24 any"
+    },
+    {
+      "seq": 12,
+      "time": "08:43:42",
+      "method": "POST",
+      "path": "/api/v1/acl/entries",
+      "status": 201,
+      "change": "added ACL entry 5: permit 10.99.100.0/24 \u2192 10.99.0.0/16 tcp/22"
+    }
+  ]
+}
