@@ -2,7 +2,7 @@
 
 Test 10.99.40.5/24
 <===RESULT===>
-root@5c52ff2553ae:/lab# sed 's#src: 10.99.40.0/24#src: 10.99.40.5/24#' intent.yaml > /tmp/hostbits.yaml
+`root@5c52ff2553ae:/lab# sed 's#src: 10.99.40.0/24#src: 10.99.40.5/24#' intent.yaml > /tmp/hostbits.yaml
 root@5c52ff2553ae:/lab# grep 10.99.40.5 /tmp/hostbits.yaml
   - {action: permit, src: 10.99.40.5/24, dst: 10.99.20.0/24, protocol: udp, port: 5060, description: voip-to-sip-server}
 root@5c52ff2553ae:/lab# python3 validate.py /tmp/hostbits.yaml
@@ -21,7 +21,7 @@ its-test"}' \
   "error": "src must be a network in CIDR form, such as 10.0.10.0/24"
 }
 
-HTTP 422
+HTTP 422`
 
 This proves that the yang file/model accepted it because it only checks the format but the API container rejected it with error 422 because there is actual code that checks the network maths. YANG only has text patterns. Thus, these checks should live in the server side (in this case the API container) with real code that does the checking.
 
