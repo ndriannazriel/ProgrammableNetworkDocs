@@ -1,0 +1,205 @@
+What is the list's key? How would you address one interface?
+[name] is the key. Each interface is identified by its name.
+
+Which nodes can you set, and which can you only read? Find three of each.
+Nodes that be set are nodes with rw because config true while ro is for read only because config false. 
+
+Config true
++--rw name
++--rw description?  
++--rw typ
+
+Config false
++--ro admin-status
++--ro if-index 
++--ro phys-address?
+
+type is an identityref. Find where its values come from: grep -n "identity ethernetCsmacd" $M/iana/iana-if-type.yang.
+163:  identity ethernetCsmacd {
+The command prints a line number so it came from line 163.
+
+What is identityref?
+Think of the interface type field as a dropdown menu. YANG has two ways to define what goes in that menu.
+
+Option 1: enumeration. The menu is written inside the module itself:
+
+leaf type {
+  type enumeration {
+    enum ethernet;
+    enum wifi;
+    enum loopback;
+  }
+}
+
+The list is fixed. To add a new interface type later, you’d have to edit and re-release ietf-interfaces itself.
+
+Option 2: identityref. This is what ietf-interfaces actually uses. The field only says “the value must be a registered identity of the kind interface-type”:
+
+leaf type {
+  type identityref {
+    base interface-type;
+  }
+}
+The actual menu items are defined somewhere else, in any module. IANA keeps an official list in iana-if-type.yang:
+
+identity ethernetCsmacd {
+  base ianaift:iana-interface-type;
+  description "For all Ethernet-like interfaces...";
+}
+identity softwareLoopback { ... }
+identity ieee80211 { ... }   // Wi-Fi
+
+The tree only told you type is an identityref. The grep shows that ethernetCsmacd really exists as an identity in iana-if-type.yang. 
+That's why the JSON value has to be written as iana-if-type:ethernetCsmacd: the module name, then the exact identity name.
+
+The second half starts with x--ro interfaces-state. x means deprecated. Before NMDA (2018), a device's state was kept in a separate tree like this one; now configuration and state share one tree, and the datastores tell them apart (lecture Part 4). Old clients still use it, so it stays — deprecated, not removed.
+
+<==STEP 2===> (10.99.1.1/24<-- 24 is the data we want which it the prefix length)
+XPath:    /interfaces/interface[name='eth1']/ipv4/address[ip='10.99.1.1']/prefix-length
+RESTCONF: /restconf/data/ietf-interfaces:interfaces/interface=eth1/ietf-ip:ipv4/address=10.99.1.1/prefix-length
+
+Both point to the same leaf, whose value is 24. The first is how YANG and NETCONF name a node. 
+The second is the URL you'd send an HTTP GET or PUT to on a real RESTCONF device. 
+There's no RESTCONF server in this lab, so there's nothing to send it to.
+
+<===STEP 3===>
+interfaces.json with no change
+Output
+VALID
+
+#1 "prefix-length": 24 → 33
+Output
+libyang err : Unsatisfied range - value "33" is out of the allowed range. (/ietf-interfaces:interfaces/interface[name='eth
+1']/ietf-ip:ipv4/address[ip='10.99.1.1']/prefix-length) (line 11)
+libyang err : Mandatory choice "subnet" data do not exist. (/ietf-interfaces:interfaces/interface[name='eth1']/ietf-ip:ipv
+4/address[ip='10.99.1.1'])
+YANGLINT[E]: Failed to parse input data file "interfaces.json".
+
+#2 "iana-if-type:ethernetCsmacd" → "iana-if-type:ethernet"
+Output
+libyang err : Invalid identityref "iana-if-type:ethernet" value - identity not found in module "iana-if-type". (/ietf-inte
+rfaces:interfaces/interface[name='eth1']/type) (line 7)
+libyang err : Mandatory node "type" instance does not exist. (/ietf-interfaces:interfaces/interface[name='eth1'])
+YANGLINT[E]: Failed to parse input data file "interfaces.json".
+
+#3 "10.99.1.1" → "10.99.1.300"
+Output
+libyang err : Failed to convert IPv4 address "10.99.1.300". (/ietf-interfaces:interfaces/interface[name='eth1']/ietf-ip:ip
+v4/address/ip) (line 11)
+libyang err : List instance is missing its key "ip". (/ietf-interfaces:interfaces/interface[name='eth1']/ietf-ip:ipv4/addr
+ess) (line 12)
+YANGLINT[E]: Failed to parse input data file "interfaces.json".
+
+#4 Delete the line "name": "lo0",
+Output
+libyang err : List instance is missing its key "name". (/ietf-interfaces:interfaces/interface) (line 24)
+YANGLINT[E]: Failed to parse input data file "interfaces.json".
+
+<===STEP 4===>
+Compare each bad file with vlans-good.json and example-vlans.yang
+
+== vlans-bad-name.json
+libyang err : Unsatisfied pattern - "Guest WiFi" does not conform to "[a-z][a-z0-9-]*".
+ (/example-vlans:vlans/vlan[id='30']/name) (line 17)
+libyang err : Mandatory node "name" instance does not exist. (/example-vlans:vlans/vlan
+[id='30'])
+YANGLINT[E]: Failed to parse input data file "vlans-bad-name.json".
+== vlans-bad-port.json
+libyang err : Invalid leafref value "30" - no target instance "/vl:vlans/vl:vlan/vl:id"
+ with the same value. (/example-vlans:ports/port[name='eth1']/access-vlan)
+YANGLINT[E]: Failed to parse input data file "vlans-bad-port.json".
+== vlans-bad-range.json
+libyang err : Unsatisfied range - value "5000" is out of the allowed range. (/example-v
+lans:vlans/vlan/id) (line 15)
+libyang err : List instance is missing its key "id". (/example-vlans:vlans/vlan) (line
+18)
+YANGLINT[E]: Failed to parse input data file "vlans-bad-range.json".
+== vlans-bad-voice.json
+libyang err : A voice VLAN needs a qos-priority. (/example-vlans:vlans/vlan[id='20'])
+YANGLINT[E]: Failed to parse input data file "vlans-bad-voice.json".
+
+<===STEP 5===>
+Test my created yang file against bad json data against it.
+== wifi-bad-1.json
+libyang err : The network needs a passphrase (/example-wifi:wifi/network[ssid='Staff'])
+YANGLINT[E]: Failed to parse input data file "wifi-bad-1.json".
+== wifi-bad-2.json
+libyang err : Mandatory node "vlan" instance does not exist. (/example-wifi:wifi/networ
+k[ssid='Cafe-Guest'])
+YANGLINT[E]: Failed to parse input data file "wifi-bad-2.json".
+
+<===STEP 6===>
+root@5c52ff2553ae:/lab# yanglint -t config example-vlans.yang vlans-state.json
+libyang err : Unexpected data state node "member-count" found. (/example-vlans:vlans/vl
+an[id='10']/member-count) (line 7)
+libyang err : Unexpected data state node "oper-status" found. (/example-vlans:ports/por
+t[name='eth1']/oper-status) (line 22)
+YANGLINT[E]: Failed to parse input data file "vlans-state.json".
+
+root@5c52ff2553ae:/lab# yanglint example-vlans.yang vlans-state.json && echo VALID
+VALID
+root@5c52ff2553ae:/lab# yanglint -p $M $IF interfaces.json
+libyang err : Mandatory node "admin-status" instance does not exist. (/ietf-interfaces:
+interfaces/interface[name='eth1'])
+libyang err : Mandatory node "oper-status" instance does not exist. (/ietf-interfaces:i
+nterfaces/interface[name='eth1'])
+libyang err : Mandatory node "if-index" instance does not exist. (/ietf-interfaces:inte
+rfaces/interface[name='eth1'])
+libyang err : Mandatory node "discontinuity-time" instance does not exist. (/ietf-inter
+faces:interfaces/interface[name='eth1']/statistics)
+libyang err : Mandatory node "admin-status" instance does not exist. (/ietf-interfaces:
+interfaces/interface[name='lo0'])
+libyang err : Mandatory node "oper-status" instance does not exist. (/ietf-interfaces:i
+nterfaces/interface[name='lo0'])
+libyang err : Mandatory node "if-index" instance does not exist. (/ietf-interfaces:inte
+rfaces/interface[name='lo0'])
+libyang err : Mandatory node "discontinuity-time" instance does not exist. (/ietf-inter
+faces:interfaces/interface[name='lo0']/statistics)
+YANGLINT[E]: Failed to parse input data file "interfaces.json".
+
+root@5c52ff2553ae:/lab# yanglint -t config example-wifi.yang wifi-clients.json
+libyang err : Unexpected data state node "clients" found. (/example-wifi:wifi/network[s
+sid='Staff']/clients) (line 21)
+YANGLINT[E]: Failed to parse input data file "wifi-clients.json".
+root@5c52ff2553ae:/lab# yanglint example-wifi.yang wifi-clients.json && echo VALID
+VALID
+
+<===STEP 7===>
+== mandatory
+/tmp/chk/example-wifi.yang:56: error: the mandatory 'true' is illegally added
+== remove-hidden
+/tmp/chk/example-wifi.yang:24: error: the leaf 'hidden', defined at old/example-wifi.yang:61 is illegally removed
+== narrow
+COMPATIBLEgithub
+
+
+<===WRAP UP===>
+1. Why is type an identityref, not an enumeration?
+
+An enumeration is a closed list inside ietf-interfaces. Adding a new interface type would mean changing and republishing that module.
+An identityref accepts any identity derived from the base interface-type, wherever that identity is defined.
+So IANA can add new interface types (for example a new Ethernet or Wi-Fi variant) to iana-if-type.yang without touching ietf-interfaces. Vendors can add their own types the same way.
+
+2. Why is IPv4 added by a separate module's augment?
+
+Not every interface or device uses IPv4, so it stays optional: a device only implements ietf-ip if it needs it.
+ietf-interfaces stays small and stable, while IPv4 and IPv6 can be updated separately.
+Other modules (VLANs, QoS and others) can augment the same interface list in the same way.
+
+3. Valid as config but invalid as full data: what's missing, and who supplies it?
+
+What's missing is the mandatory state (config false) nodes: admin-status, oper-status, if-index and statistics/discontinuity-time.
+The running device supplies them. They're operational facts (status, index, counters) that you can't configure.
+So config only needs the rw nodes, while the full data tree is config plus state.
+
+4. What pyang --strict finds vs what only yanglint finds
+
+pyang checks the model itself: syntax errors, unknown types or prefixes, bad imports, invalid statements, and style rules (with --strict).
+yanglint checks data against the model: out-of-range values (prefix 33), bad patterns (.300, Guest WiFi), unknown identities, missing keys or mandatory nodes, failed must rules, and leafrefs pointing to things that don't exist.
+pyang can't find the second kind because it never sees any data. A value can only break a rule once there's an actual value to check.
+
+5. Which breaking change did --check-update-from miss, and what would have caught it?
+
+It missed narrowing the passphrase from length "8..63" to "12..63", and reported it as COMPATIBLE.
+It's still breaking: a 10-character passphrase that was valid in version 1 is now rejected.
+What would catch it: regression tests with real data. Run old valid instances (for example a 10-character passphrase) through yanglint against the new model. A human review of the diff, knowing that ranges and lengths may only be widened, would also catch it.
