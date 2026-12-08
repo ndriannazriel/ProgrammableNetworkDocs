@@ -1,0 +1,10 @@
+ok    bad-dup-description.yaml                      Duplicate instance of "entry". (/wic2005-intent:acl/entry[description='guests-no-ssh']) (l
+ok    bad-dup-vlan.yaml                             Duplicate instance of "vlan". (/wic2005-intent:vlans/vlan[id='10']) (line 34)
+ok    bad-no-deny.yaml                              The ACL needs at least one deny entry (/wic2005-intent:acl)
+ok    bad-outside-block.yaml                        Address must be a prefix inside 10.99.0.0/16 (e.g. 10.99.20.10/32). (/wic2005-intent:acl/e
+ok    bad-port-on-icmp.yaml                         A port is only allowed on tcp or udp entries (/wic2005-intent:acl/entry[description='guest
+ok    bad-too-few-vlans.yaml                        Too few "vlan" instances. (/wic2005-intent:vlans/vlan[id='50'])
+ok    bad-vlan-4095.yaml                            Unsatisfied range - value "4095" is out of the allowed range. (/wic2005-intent:vlans/vlan/
+ok    bad-vlan-name-space.yaml                      VLAN names use only letters, digits, '-' or '_' (/wic2005-intent:vlans/vlan[id='30']/name)
+ok    good.yaml                                     
+All tests behaved as expected.
