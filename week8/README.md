@@ -9,7 +9,7 @@ root@5c52ff2553ae:/lab# python3 validate.py /tmp/hostbits.yaml
 VALID: /tmp/hostbits.yaml matches wic2005-intent.yang
 root@5c52ff2553ae:/lab# TOKEN=$(curl -s -X POST http://api:8000/api/v1/auth/token \
 >   -H 'Content-Type: application/json' \
->   -d '{"username":"netops","password":"netops-pass"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token
+>   -d "{\"username\":\"$LAB_USERNAME\",\"password\":\"$LAB_PASSWORD\"}" | python3 -c 'import sys,json; print(json.load(sys.stdin)["token
 "])')
 root@5c52ff2553ae:/lab#
 root@5c52ff2553ae:/lab# curl -s -X POST http://api:8000/api/v1/acl/entries \
@@ -23,7 +23,7 @@ its-test"}' \
 
 HTTP 422
 
-This proves that the yang file/model accepted it because it only checks the format but the API container rejected it with error 422 because there is actual code that checks the network maths. YANG only has texxt patterns. Thus, these check should live in the server side (in this case the API container) with real code that does the checking.
+This proves that the yang file/model accepted it because it only checks the format but the API container rejected it with error 422 because there is actual code that checks the network maths. YANG only has text patterns. Thus, these checks should live in the server side (in this case the API container) with real code that does the checking.
 
 
 2) Your address rule is about your own block. How would one model, shared by the whole class, express "addresses from the owner's block"?
@@ -60,12 +60,18 @@ All are ro
 A 422 only says "this request is bad". A YANG rejection says what is wrong, exactly where, for every mistake, and the client can find out without contacting the server.
 
 5) Which change in G4 would break your sync.py, or someone else's client — and why didn't yours?
-Removing the student_id_last4 leaf will break sync.py and validate() will return INVALID because my intent still contains [student_id_last4: "2299"]. The new model without the leaf no longer knows that field so it rejects the whole intent. Every other user's intent that has that fields break as well.
+Removing the student_id_last4 leaf will break sync.py because validate() will return INVALID because my intent still contains [student_id_last4: "2299"]. The new model without the leaf no longer knows that field so it rejects the whole intent. Every other user's intent that has that field breaks as well.
 
-Adding the optional log leaf does not break because my intent has no log field and log is defined as optional in the YANG file. If its missing, then itll just default to false. synce.py's validate() will still say VALID.
+Adding the optional log leaf does not break because my intent has no log field and log is defined as optional in the YANG file. If its missing, then itll just default to false. sync.py's validate() will still say VALID.
 
 6) Your network later gains a measured value for each entry, such as the round-trip time to a server. Is it configuration or state? How is that marked in YANG, and which NMDA datastore would you read it from?
 State because its measured by the network. Its marked with config false. 
 
 Which NMDA datastore?
-From <operational> which holds config plus live state. <running> and <intended> only hold configuration.
+From `<operational>` which holds config plus live state. `<running>` and `<intended>` only hold configuration.
+
+## AI use
+Claude
+- Explained the lab steps, YANG concepts and the output of each command
+- Helped write and test wic2005-intent.yang, to_json() in validate.py, the gate in sync.py and the test files
+- Helped me check my G5 answers
