@@ -12,6 +12,11 @@ module wic2005-intent {
     description
         "Intented VLANs and ACL for my lab network (Block 10.99.0.0/16)";
 
+    revision 2026-12-09 {
+        description 
+            "Assignment G4: One new optional log flag on ACL entries";
+    }
+
     revision 2026-12-08 {
         description
             "Initial revision";
@@ -137,6 +142,12 @@ module wic2005-intent {
                 }
                 description
                     "Destination port (Only for tcp or udp)";
+            }
+
+            leaf log {
+                type boolean;
+                default "false";
+                description "Log traffic that matches this ACL entry";
             }
         }
     }

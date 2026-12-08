@@ -1,0 +1,5 @@
+$ pyang -P $M/ietf --check-update-from old/wic2005-intent.yang wic2005-intent.yang
+COMPATIBLE
+
+$ pyang -P $M/ietf --check-update-from old/wic2005-intent.yang scratch/wic2005-intent.yang
+scratch/wic2005-intent.yang:1: error: the leaf 'student_id_last4', defined at old/wic2005-intent.yang:31 is illegally removed
